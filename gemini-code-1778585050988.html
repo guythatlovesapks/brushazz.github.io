@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Brushazz | AI Glazer Uhh</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --glass: rgba(255, 255, 255, 0.03);
+            --border: rgba(255, 255, 255, 0.08);
+            --accent: #ffffff;
+            --text-main: #eee;
+            --text-sub: #888;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; cursor: none; }
+        
+        body { 
+            background: #000; 
+            color: var(--text-main); 
+            overflow-x: hidden; 
+            min-height: 100vh;
+            font-family: 'Space Grotesk', sans-serif;
+            perspective: 2000px; /* Perspective for the entire scene */
+        }
+
+        /* Video Background */
+        #video-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: -3;
+            opacity: 0.5;
+            filter: saturate(1.2) contrast(1.1) brightness(0.8);
+        }
+
+        #bg-canvas { 
+            position: fixed; 
+            top: 0; 
+            left: 0; 
+            z-index: -1; 
+        }
+
+        #cursor {
+            width: 10px; height: 10px;
+            background: #fff;
+            border-radius: 50%;
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            mix-blend-mode: difference;
+            transition: transform 0.08s ease-out;
+        }
+
+        #cursor-trail {
+            position: fixed;
+            width: 30px; height: 30px;
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 50%;
+            pointer-events: none;
+            transition: 0.12s ease-out;
+            z-index: 9998;
+        }
+
+        .container {
+            max-width: 850px;
+            margin: 0 auto;
+            padding: 40px 20px 100px;
+            display: flex;
+            flex-direction: column;
+            gap: 2.5rem;
+            position: relative;
+        }
+
+        /* Banner Space for Particle Text */
+        .banner-spacer {
+            height: 200px;
+            width: 100%;
+        }
+
+        /* Glaze Text Styling */
+        .glaze { 
+            color: #fff; 
+            font-weight: bold; 
+            text-shadow: 0 0 15px rgba(255,255,255,0.7); 
+        }
+
+        /* Glass Cards */
+        .glass-card {
+            background: var(--glass);
+            backdrop-filter: blur(20px) saturate(160%);
+            -webkit-backdrop-filter: blur(20px) saturate(160%);
+            border: 1px solid var(--border);
+            border-radius: 35px;
+            padding: 2.5rem;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.4);
+            transform-style: preserve-3d; /* Required for nested perspective transformations */
+            transition: transform 0.1s ease, border-color 0.4s ease, box-shadow 0.4s ease; /* Initial perspective tilt transition */
+        }
+
+        .glass-card:hover {
+            border-color: rgba(255,255,255,0.2);
+            /* Smooth transform transition on hover */
+            transition: transform 0.4s ease-out, border-color 0.4s ease, box-shadow 0.4s ease;
+            box-shadow: 0 30px 60px rgba(0,0,0,0.6);
+        }
+
+        /* Profile */
+        .profile { text-align: center; }
+        .pfp-wrap {
+            display: inline-block;
+            position: relative;
+            margin-bottom: 1.5rem;
+            transform-style: preserve-3d; /* Required for nested inner elements */
+        }
+        .pfp-wrap::after {
+            content:''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            border-radius: 50%; box-shadow: 0 0 30px rgba(255,255,255,0.1);
+            animation: pfpPulse 4s infinite; z-index: 1;
+            transform: translateZ(-20px); /* Move slightly backwards in 3D scene */
+        }
+        @keyframes pfpPulse { 0%, 100% { transform: scale(1); opacity: 0.5; } 50% { transform: scale(1.1); opacity: 1; } }
+
+        .pfp {
+            width: 140px; height: 140px;
+            border-radius: 50%;
+            border: 2px solid #fff;
+            object-fit: cover;
+            position: relative; z-index: 2;
+            transition: 0.5s;
+            transform: translateZ(30px); /* Move forwards in 3D scene for depth */
+        }
+        .glass-card:hover .pfp { transform: translateZ(50px) scale(1.05) rotate(3deg); }
+
+        h1 { font-size: 4rem; font-weight: 900; letter-spacing: -3px; display: none; } /* Hidden, handled by Three.js particle system */
+        
+        .typewriter-container {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.1rem;
+            color: #ddd;
+            min-height: 1.6em;
+            margin: 0.8rem 0;
+            background: rgba(0,0,0,0.3);
+            padding: 5px 15px;
+            border-radius: 10px;
+            display: inline-block;
+            transform: translateZ(20px); /* Depth for inner 3D elements */
+        }
+        .typewriter-cursor { animation: blink 1s infinite; font-weight: bold; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+        .sub { color: var(--text-sub); text-transform: uppercase; letter-spacing: 4px; font-size: 0.7rem; margin-bottom: 0.8rem; transform: translateZ(10px); }
+        .bio { line-height: 1.7; font-size: 1.05rem; color: #ccc; max-width: 600px; margin: 0 auto; transform: translateZ(10px); }
+
+        /* Social Grid */
+        .social-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+        .social-item { 
+            padding: 1.5rem; text-decoration: none; color: #fff;
+            display: flex; align-items: center; gap: 15px; font-weight: bold;
+            justify-content: center;
+        }
+        .social-item i { transition: transform 0.3s; transform: translateZ(20px); }
+        .social-item:hover i { transform: translateZ(40px) scale(1.2); }
+        .social-item:hover { background: #fff; color: #000; }
+
+        @media (max-width: 650px) { h1 { font-size: 3rem; } .social-grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+
+    <!-- User Background Video -->
+    <video id="video-bg" autoplay loop muted playsinline>
+        <source src="https://files.catbox.moe/pm5rsy.mp4" type="video/mp4">
+    </video>
+
+    <!-- UI Elements -->
+    <div id="cursor"></div>
+    <div id="cursor-trail"></div>
+    <canvas id="bg-canvas"></canvas>
+
+    <div class="container">
+        <!-- Three.js Banner Location -->
+        <div class="banner-spacer"></div>
+
+        <div class="glass-card profile">
+            <div class="pfp-wrap">
+                <img src="https://files.catbox.moe/un00b2.png" class="pfp" alt="Brushazz">
+            </div>
+            
+            <p class="sub">He/Him • 15 Yearz Old</p>
+            
+            <!-- Typewriter Animation Section -->
+            <div class="typewriter-container">
+                <span id="typewriter"></span><span class="typewriter-cursor">|</span>
+            </div>
+
+            <p class="bio">
+                "If you're gonna be my friend, then you must talk to me, play gamez with me. 
+                If I see you talking with someone and ignoring me, I will never be a friend of yourz. 
+                You must <b class="glaze">glaze me</b> it makez me happy."
+            </p>
+        </div>
+
+        <div class="social-grid">
+            <a href="https://www.youtube.com/@thecookiefliterlover" class="social-item glass-card" target="_blank">
+                <i data-lucide="youtube"></i> YouTube
+            </a>
+            <a href="https://www.tiktok.com/@brushazztheguy" class="social-item glass-card" target="_blank">
+                <i data-lucide="video"></i> TikTok
+            </a>
+            <div class="social-item glass-card" style="grid-column: span 2; justify-content: flex-start; opacity: 0.8;">
+                <i data-lucide="message-square"></i> discord: skittlestheepic_382
+            </div>
+        </div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        // 1. Custom Cursor and Trail Initialization
+        const cursor = document.getElementById('cursor');
+        const trail = document.getElementById('cursor-trail');
+        let mouseX = window.innerWidth / 2;
+        let mouseY = window.innerHeight / 2;
+
+        document.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX;
+            mouseY = e.clientY;
+            cursor.style.left = mouseX + 'px';
+            cursor.style.top = mouseY + 'px';
+        });
+
+        function animateTrail() {
+            let trailX = parseFloat(trail.style.left) || mouseX;
+            let trailY = parseFloat(trail.style.top) || mouseY;
+            
+            trail.style.left = trailX + (mouseX - trailX - 10) * 0.15 + 'px';
+            trail.style.top = trailY + (mouseY - trailY - 10) * 0.15 + 'px';
+            
+            requestAnimationFrame(animateTrail);
+        }
+        animateTrail();
+
+        // 2. Typewriter Effect Logic
+        const phrases = [
+            "i am an AI glazer uhh btw",
+            "i love chatgpt",
+            "if you use AI it doesnt matter",
+            "glaze me to make me happy D:"
+        ];
+        let phraseIdx = 0, charIdx = 0, isDeleting = false;
+        
+        function type() {
+            const currentPhrase = phrases[phraseIdx];
+            const typeSpan = document.getElementById('typewriter');
+            
+            if (isDeleting) {
+                typeSpan.textContent = currentPhrase.substring(0, charIdx--);
+            } else {
+                typeSpan.textContent = currentPhrase.substring(0, charIdx++);
+            }
+            
+            let typingSpeed = isDeleting ? 40 : 80;
+            
+            if (!isDeleting && charIdx === currentPhrase.length + 1) {
+                isDeleting = true;
+                typingSpeed = 2500; // Pause at end of phrase
+            } else if (isDeleting && charIdx === 0) {
+                isDeleting = false;
+                phraseIdx = (phraseIdx + 1) % phrases.length;
+                typingSpeed = 500; // Pause before next phrase
+            }
+            
+            setTimeout(type, typingSpeed);
+        }
+        type();
+
+        // 3. Hover Reactive UI Cards (Perspective Tilt Effect)
+        const cards = document.querySelectorAll('.glass-card');
+        cards.forEach(card => {
+            card.addEventListener('mousemove', (e) => {
+                const rect = card.getBoundingClientRect();
+                const x = e.clientX - rect.left; // Position x within the element.
+                const y = e.clientY - rect.top;  // Position y within the element.
+                const centerX = rect.width / 2;
+                const centerY = rect.height / 2;
+
+                // Calculate rotation range (-10 to +10 degrees)
+                const rotateX = ((centerY - y) / centerY) * 10;
+                const rotateY = ((x - centerX) / centerX) * 10;
+
+                // Apply perspective tilt transformation
+                card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
+            });
+
+            // Reset perspective tilt transformation on mouse leave
+            card.addEventListener('mouseleave', () => {
+                card.style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg)';
+            });
+        });
+
+
+        // 4. THREE.JS ENGINE (Background Particles, Moving Earth, Crystalline Models, 3D animations)
+        const scene = new THREE.Scene();
+        // Subtle fog matching user's background video depth
+        scene.fog = new THREE.FogExp2(0x0a0510, 0.03); 
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('bg-canvas'), alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+        // Background Particles - subtly drift and fall generically
+        const pCount = 1500;
+        const pGeom = new THREE.BufferGeometry();
+        const pPosArr = new Float32Array(pCount * 3);
+        const pVelArr = new Float32Array(pCount * 3);
+        for(let i=0; i<pCount*3; i+=3) { 
+            pPosArr[i] = (Math.random()-0.5)*20; 
+            pPosArr[i+1] = (Math.random()-0.5)*20; 
+            pPosArr[i+2] = (Math.random()-0.5)*10 - 5; 
+            pVelArr[i] = (Math.random()-0.5)*0.002;
+            pVelArr[i+1] = (Math.random()-0.5)*0.002;
+        }
+        pGeom.setAttribute('position', new THREE.BufferAttribute(pPosArr, 3));
+        const pMesh = new THREE.Points(pGeom, new THREE.PointsMaterial({size: 0.02, color: 0xaa88cc, transparent: true, opacity: 0.4}));
+        scene.add(pMesh);
+
+        // Interactive Particle Text Banner (BRUSHAZZ)
+        const textCanvas = document.createElement('canvas');
+        const tCtx = textCanvas.getContext('2d');
+        textCanvas.width = 1200; textCanvas.height = 300;
+        tCtx.fillStyle = 'white';
+        tCtx.font = 'bold 150px Space Grotesk';
+        tCtx.textAlign = 'center';
+        tCtx.textBaseline = 'middle';
+        tCtx.fillText('BRUSHAZZ', 600, 150);
+        
+        const textImgData = tCtx.getImageData(0, 0, 1200, 300).data;
+        const tPos = [];
+        const tOrig = [];
+        const tVel = [];
+
+        // Sample text banner pixels
+        for (let y = 0; y < 300; y += 5) {
+            for (let x = 0; x < 1200; x += 5) {
+                if (textImgData[(x + y * 1200) * 4 + 3] > 128) {
+                    const px = (x - 600) * 0.015;
+                    const py = -(y - 150) * 0.015 + 4.5; // Positioning in the top banner area
+                    const pz = 1;
+                    tPos.push(px, py, pz);
+                    tOrig.push(px, py, pz);
+                    tVel.push(0,0,0);
+                }
+            }
+        }
+        const tGeom = new THREE.BufferGeometry();
+        tGeom.setAttribute('position', new THREE.Float32BufferAttribute(tPos, 3));
+        const tMat = new THREE.PointsMaterial({ size: 0.035, color: 0xffffff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending });
+        const textMesh = new THREE.Points(tGeom, tMat);
+        scene.add(textMesh);
+
+        // Glass Crystalline Earth (Adding the requested 3D moving Earth)
+        const earthGroup = new THREE.Group();
+        const earthMainGeom = new THREE.SphereGeometry(3.5, 64, 64);
+        
+        // Creating stylized crystalline continental textures for the Earth
+        const continentCanvas = document.createElement('canvas');
+        continentCanvas.width = 1024; continentCanvas.height = 512;
+        const cCtx = continentCanvas.getContext('2d');
+        cCtx.fillStyle = 'black'; // Base Ocean color
+        cCtx.fillRect(0, 0, 1024, 512);
+        cCtx.fillStyle = 'white'; // Continent color for the texture map
+        
+        // Very stylized global continental shapes (merely illustrative)
+        function drawContinent(path) {
+            cCtx.beginPath();
+            cCtx.moveTo(path[0].x * 1024, path[0].y * 512);
+            for(let i = 1; i < path.length; i++) cCtx.lineTo(path[i].x * 1024, path[i].y * 512);
+            cCtx.closePath(); cCtx.fill();
+        }
+        // Simplified illustrative continent polygons
+        const americas = [{x:0.1,y:0.1},{x:0.3,y:0.3},{x:0.25,y:0.5},{x:0.4,y:0.7},{x:0.2,y:0.9},{x:0.05,y:0.6}];
+        const afroEurasia = [{x:0.5,y:0.1},{x:0.9,y:0.15},{x:0.95,y:0.6},{x:0.7,y:0.8},{x:0.6,y:0.6},{x:0.45,y:0.4}];
+        const australia = [{x:0.8,y:0.7},{x:0.9,y:0.75},{x:0.85,y:0.9},{x:0.75,y:0.85}];
+        const antarctica = [{x:0.1,y:0.95},{x:0.9,y:0.95},{x:0.9,y:1},{x:0.1,y:1}];
+        
+        drawContinent(americas); drawContinent(afroEurasia); drawContinent(australia); drawContinent(antarctica);
+        const continentTexture = new THREE.CanvasTexture(continentCanvas);
+
+        // High transmission crystalline material for the Earth
+        const earthMat = new THREE.MeshPhysicalMaterial({ 
+            color: 0xffffff, transmission: 1, thickness: 1.5, roughness: 0.05,
+            metalness: 0, transparent: true, opacity: 0.15,
+            emissive: 0x4422ff, emissiveIntensity: 0.4,
+            attenuationColor: 0x8844ff,
+            clearcoat: 1, clearcoatRoughness: 0,
+            alphaMap: continentTexture // Continents are transmissive, Oceans are opaque/darker
+        });
+        const earthMesh = new THREE.Mesh(earthMainGeom, earthMat);
+        earthGroup.add(earthMesh);
+
+        // Optional internal glowing core matching the aesthetic
+        const coreGeom = new THREE.SphereGeometry(1.5, 32, 32);
+        const coreMat = new THREE.MeshBasicMaterial({ color: 0xaa88ff, transparent: true, opacity: 0.3 });
+        const coreMesh = new THREE.Mesh(coreGeom, coreMat);
+        earthGroup.add(coreMesh);
+
+        // Positioning the Earth in the scene central background
+        earthGroup.position.set(0, -1, -5); 
+        earthGroup.rotation.x = 0.2; // slight tilt
+        scene.add(earthGroup);
+
+
+        // Complex background geometric structures
+
+        // Glass Liquid Plane structure for flowing background
+        const fluidGeom = new THREE.PlaneGeometry(30, 20, 50, 50);
+        const fluidMat = new THREE.MeshPhysicalMaterial({ 
+            color: 0xaa88ff, transmission: 1, thickness: 1, roughness: 0.1,
+            metalness: 0, transparent: true, opacity: 0.1,
+            clearcoat: 1, clearcoatRoughness: 0,
+            emissive: 0x221144, emissiveIntensity: 0.2, attenuationColor: 0x8844ff
+        });
+        const fluidMesh = new THREE.Mesh(fluidGeom, fluidMat);
+        fluidMesh.rotation.x = -Math.PI / 3;
+        fluidMesh.position.set(0, -2, -10);
+        scene.add(fluidMesh);
+
+        // Crystal Clusters (Complex Geometric models)
+        const crystalGroup = new THREE.Group();
+        const crystalMat = new THREE.MeshPhysicalMaterial({
+            color: 0xffffff, transmission: 1, thickness: 2, roughness: 0.02,
+            metalness: 0, transparent: true, opacity: 0.15,
+            emissive: 0x8844ff, emissiveIntensity: 0.3, attenuationColor: 0xccffff
+        });
+        
+        for (let i = 0; i < 5; i++) {
+            const crystalGeom = new THREE.TorusKnotGeometry(Math.random() * 0.4 + 0.2, Math.random() * 0.1 + 0.05, 60, 10);
+            const crystal = new THREE.Mesh(crystalGeom, crystalMat);
+            crystal.position.set((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 5);
+            crystal.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+            crystalGroup.add(crystal);
+        }
+        crystalGroup.position.set(0, 0, -5);
+        scene.add(crystalGroup);
+
+        // Glass Liquid Blob at the bottom area (enhanced and repositioned slightly)
+        const blob = new THREE.Mesh(
+            new THREE.IcosahedronGeometry(2.5, 10),
+            new THREE.MeshPhysicalMaterial({ 
+                color: 0xffffff, transmission: 1, thickness: 0.5, roughness: 0.05,
+                metalness: 0, transparent: true, opacity: 0.15,
+                emissive: 0x221144, emissiveIntensity: 0.5,
+                attenuationColor: 0x8844ff
+            })
+        );
+        blob.position.set(0, -10, -2); // Lowered slightly
+        scene.add(blob);
+
+        // Lights Initialization matching the user background video
+        scene.add(new THREE.AmbientLight(0x442266, 0.6));
+        const rimLight = new THREE.PointLight(0xffffff, 1.2, 20);
+        rimLight.position.set(0, 8, -5);
+        scene.add(rimLight);
+        const mouseLight = new THREE.PointLight(0xaa88ff, 2.5, 8);
+        scene.add(mouseLight);
+
+        camera.position.z = 8;
+        let mouse3D = new THREE.Vector2();
+
+        window.addEventListener('mousemove', (e) => {
+            mouse3D.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse3D.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        });
+
+        function animate(time) {
+            requestAnimationFrame(animate);
+            const t = time * 0.001;
+
+            // Background generic movement
+            pMesh.rotation.y += 0.0005;
+            const pArr = pGeom.attributes.position.array;
+            for(let i=0; i<pCount*3; i+=3) {
+                pArr[i] += pVelArr[i];
+                pArr[i+1] += pVelArr[i+1] - 0.001; // slow downward drift movement generically
+                // Generic reset if fell too far
+                if(pArr[i+1] < -12) {
+                    pArr[i+1] = 12; // Back to top
+                    pArr[i] = (Math.random()-0.5)*20; // Random X
+                }
+            }
+            pGeom.attributes.position.needsUpdate = true;
+
+            // Interactive Text Particle Banner (BRUSHAZZ)
+            const textPosArr = tGeom.attributes.position.array;
+            const targetX = mouse3D.x * 9;
+            const targetY = mouse3D.y * 6;
+            
+            // Mouse interactive light casts highlights matching purple tint
+            mouseLight.position.set(targetX, targetY, 2);
+
+            for (let i = 0; i < textPosArr.length; i += 3) {
+                const vxIdx = i, vyIdx = i+1;
+                const dx = textPosArr[vxIdx] - targetX;
+                const dy = textPosArr[vyIdx] - targetY;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                
+                // Fly away particle logic
+                if (dist < 2) {
+                    const angle = Math.atan2(dy, dx);
+                    const force = (2 - dist) * 0.06;
+                    tVel[vxIdx] += Math.cos(angle) * force;
+                    tVel[vyIdx] += Math.sin(angle) * force;
+                }
+                
+                // Physics calculation and Spring back logic
+                tVel[vxIdx] *= 0.92;
+                tVel[vyIdx] *= 0.92;
+                textPosArr[vxIdx] += tVel[vxIdx] + (tOrig[vxIdx] - textPosArr[vxIdx]) * 0.04;
+                textPosArr[vyIdx] += tVel[vyIdx] + (tOrig[vyIdx] - textPosArr[vyIdx]) * 0.04;
+            }
+            tGeom.attributes.position.needsUpdate = true;
+
+            // Animating the Crystalline Earth (Continuous movement/rotation)
+            earthGroup.rotation.y = t * 0.05; // Slow rotation movement providing life to the background Earth model
+
+            // Liquid Glass Background Animation Plane (Deformation deformation)
+            const fluidPosArr = fluidGeom.attributes.position.array;
+            for(let i=0; i<fluidPosArr.length; i+=3) {
+                const x = fluidPosArr[i];
+                const y = fluidPosArr[i+1];
+                // Deformation effect movement deformation deformation deformation
+                const z = Math.sin(x * 0.3 + t) * Math.cos(y * 0.2 + t) * 0.5;
+                fluidPosArr[i+2] = z;
+            }
+            fluidGeom.attributes.position.needsUpdate = true;
+            fluidMesh.position.y = -2 + Math.cos(t*0.5) * 0.2; // subtle overall movement plane
+
+            // Crystal clusters geometric models animation deformation deformation
+            crystalGroup.children.forEach((crystal, idx) => {
+                crystal.rotation.x += 0.003 * (idx + 1);
+                crystal.rotation.y += 0.002;
+                crystal.position.y += Math.sin(t + idx) * 0.003; // slight floating movement
+            });
+            crystalGroup.rotation.y = t * 0.05; // overall group rotation movement plane
+
+            // Original and repositioned Liquid Blob animation deformation deformation deformation
+            blob.rotation.x = Math.sin(t*0.5)*0.2;
+            blob.rotation.y = t * 0.2;
+            blob.position.y = -10 + Math.sin(t) * 0.3; // Floating movement centered lower now
+            
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
